@@ -1,1 +1,160 @@
-﻿[]
+
+[
+  {
+    "id": "bani",
+    "title": "باني والجزرة المفقودة",
+    "theme": "التعاون",
+    "cover": "assets/images/bani/bani_cover.png",
+    "text_panel": "assets/images/bani/bani_panel.png",
+    "quiz_background": "assets/images/bani/bani_quiz.png",
+    "pages": [
+      {
+        "page": 1,
+        "image": "assets/images/bani/bani_page_01.png",
+        "text": "في صباح جميل، قطف الأرنب باني جزرة كبيرة ووضعها في سلته."
+      },
+      {
+        "page": 2,
+        "image": "assets/images/bani/bani_page_02.png",
+        "text": "عاد باني إلى سلته، لكنه لم يجد الجزرة! أين اختفت يا ترى؟"
+      },
+      {
+        "page": 3,
+        "image": "assets/images/bani/bani_page_03.png",
+        "text": "طلب باني المساعدة من صديقته السلحفاة وصديقه العصفور."
+      },
+      {
+        "page": 4,
+        "image": "assets/images/bani/bani_page_04.png",
+        "text": "رأى العصفور الجزرة بين الأغصان، وساعدت السلحفاة باني في إخراجها."
+      },
+      {
+        "page": 5,
+        "image": "assets/images/bani/bani_page_05.png",
+        "text": "فرح باني كثيرًا وقسّم الجزرة بين أصدقائه، فقد تعلّم أن التعاون يجعل الأمور أسهل."
+      }
+    ],
+    "questions": [
+      {
+        "question": "ماذا فقد باني؟",
+        "options": ["جزرة", "تفاحة", "موزة"],
+        "answer": "جزرة"
+      },
+      {
+        "question": "من ساعد باني؟",
+        "options": ["الأسد", "السلحفاة والعصفور", "القطة"],
+        "answer": "السلحفاة والعصفور"
+      },
+      {
+        "question": "ماذا تعلّم باني؟",
+        "options": ["التعاون", "الكسل", "الغضب"],
+        "answer": "التعاون"
+      }
+    ]
+  },
+  {
+    "id": "noor",
+    "title": "نور وحديقة الألوان السحرية",
+    "theme": "تعلم الألوان",
+    "cover": "assets/images/noor/noor_cover.png",
+    "text_panel": "assets/images/noor/noor_panel.png",
+    "quiz_background": "assets/images/noor/noor_quiz.png",
+    "pages": [
+      {
+        "page": 1,
+        "image": "assets/images/noor/noor_page_01.png",
+        "text": "دخلت نور حديقة عجيبة، لكنها وجدت أزهارها بلا ألوان!"
+      },
+      {
+        "page": 2,
+        "image": "assets/images/noor/noor_page_02.png",
+        "text": "وجدت نور فرشاة سحرية، ولوّنت الوردة باللون الأحمر."
+      },
+      {
+        "page": 3,
+        "image": "assets/images/noor/noor_page_03.png",
+        "text": "لوّنت زهرة دوار الشمس بالأصفر، فابتسمت الزهرة بسعادة."
+      },
+      {
+        "page": 4,
+        "image": "assets/images/noor/noor_page_04.png",
+        "text": "لوّنت الأوراق بالأخضر، وأصبحت الحديقة أكثر جمالًا."
+      },
+      {
+        "page": 5,
+        "image": "assets/images/noor/noor_page_05.png",
+        "text": "عادت الألوان إلى الحديقة، ورقصت الفراشات فرحًا حول نور."
+      }
+    ],
+    "questions": [
+      {
+        "question": "ما لون الوردة التي لوّنتها نور؟",
+        "options": ["أزرق", "أحمر", "أخضر"],
+        "answer": "أحمر"
+      },
+      {
+        "question": "ما لون زهرة دوار الشمس؟",
+        "options": ["أصفر", "بنفسجي", "أحمر"],
+        "answer": "أصفر"
+      },
+      {
+        "question": "ما لون الأوراق؟",
+        "options": ["أبيض", "برتقالي", "أخضر"],
+        "answer": "أخضر"
+      }
+    ]
+  },
+  {
+    "id": "bandoq",
+    "title": "بندق وسر الحقيقة",
+    "theme": "الصدق",
+    "cover": "assets/images/bandoq/bandoq_cover.png",
+    "text_panel": "assets/images/bandoq/bandoq_panel.png",
+    "quiz_background": "assets/images/bandoq/bandoq_quiz.png",
+    "pages": [
+      {
+        "page": 1,
+        "image": "assets/images/bandoq/bandoq_page_01.png",
+        "text": "كان الدب بندق يلعب بالكرة داخل المنزل."
+      },
+      {
+        "page": 2,
+        "image": "assets/images/bandoq/bandoq_page_02.png",
+        "text": "اصطدمت الكرة بإناء الزهور، فسقط وانكسر."
+      },
+      {
+        "page": 3,
+        "image": "assets/images/bandoq/bandoq_page_03.png",
+        "text": "شعر بندق بالخوف عندما سألته أمه عما حدث."
+      },
+      {
+        "page": 4,
+        "image": "assets/images/bandoq/bandoq_page_04.png",
+        "text": "قال بندق: أنا من كسر الإناء يا أمي، أنا آسف."
+      },
+      {
+        "page": 5,
+        "image": "assets/images/bandoq/bandoq_page_05.png",
+        "text": "احتضنته أمه وشكرته على صدقه، ثم نظّفا المكان معًا."
+      }
+    ],
+    "questions": [
+      {
+        "question": "ماذا كسر بندق؟",
+        "options": ["النافذة", "إناء الزهور", "الكرسي"],
+        "answer": "إناء الزهور"
+      },
+      {
+        "question": "ماذا فعل بندق عندما سألته أمه؟",
+        "options": ["اختبأ", "كذب", "قال الحقيقة"],
+        "answer": "قال الحقيقة"
+      },
+      {
+        "question": "ماذا تعلّم بندق؟",
+        "options": ["الصدق", "الكذب", "الهروب"],
+        "answer": "الصدق"
+      }
+    ]
+  }
+]
+
