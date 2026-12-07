@@ -1,4 +1,4 @@
-"""quiz.py - شاشة الاختبار التفاعلي ونظام النجوم (المرحلة الأساسية)."""
+"""quiz.py - شاشة الاختبار التفاعلي ونظام النجوم (المرحلة الثانية: حركة النجوم والاحتفال المتحرك)."""
 
 import array
 import io
@@ -107,9 +107,18 @@ class QuizScreen(tk.Frame):
         self.counter_label = tk.Label(top, font=(FONT, 15, "bold"),
                                       bg=COLOR_CARD, fg=COLOR_TITLE)
         self.counter_label.pack(side="right")
-        self.stars_label = tk.Label(top, font=(FONT, 22),
-                                    bg=COLOR_CARD, fg=COLOR_STAR)
-        self.stars_label.pack(side="left")
+        # النجوم تُرسم على Canvas حتى نقدر نحركها
+        self.star_size = 20
+        self.stars_canvas = tk.Canvas(
+            top, width=self.total * 46 + 4, height=46,
+            bg=COLOR_CARD, highlightthickness=0)
+        self.stars_canvas.pack(side="left")
+        self.star_items = []
+        for i in range(self.total):
+            item = self.stars_canvas.create_polygon(
+                self._star_points(i, 1.0), outline=COLOR_STAR, width=2,
+                fill="", joinstyle="round")
+            self.star_items.append(item)
 
         # نص السؤال
         self.question_label = tk.Label(
@@ -211,9 +220,11 @@ class QuizScreen(tk.Frame):
 
         # إجابة صحيحة: نجمة واحدة فقط لكل سؤال
         self.question_answered = True
+        newly_awarded = False
         if not self.star_awarded:
             self.star_awarded = True
             self.score = min(self.score + 1, self.total)
+            newly_awarded = True
 
         self.message_label.config(text="أحسنت! إجابة صحيحة 🌟", fg=COLOR_GOOD)
         for btn in self.option_buttons:
@@ -221,6 +232,8 @@ class QuizScreen(tk.Frame):
             if btn.cget("text") == selected:
                 btn.config(bg="#D5F5E3", fg=COLOR_GOOD)
         self.update_stars()
+        if newly_awarded:
+            self.animate_star(self.score - 1)   # الحركة بعد الحساب وليست جزءاً منه
 
         # السؤال الأخير: النتيجة مباشرة، غير ذلك: تفعيل زر التالي
         if self.current_question_index == self.total - 1:
@@ -231,9 +244,81 @@ class QuizScreen(tk.Frame):
     # ------------------------------------------------------------------
     # النجوم
     # ------------------------------------------------------------------
+    def _star_points(self, index, factor):
+        """نقاط نجمة خماسية مركزها حسب رقمها، وحجمها × factor."""
+        cx = 24 + index * 46
+        cy = 24
+        outer = self.star_size * factor
+        inner = outer * 0.45
+        points = []
+        for k in range(10):
+            radius = outer if k % 2 == 0 else inner
+            angle = -math.pi / 2 + k * math.pi / 5
+            points += [cx + radius * math.cos(angle), cy + radius * math.sin(angle)]
+        return points
+
     def update_stars(self):
+        """تحديث الألوان فقط حسب النتيجة (بدون أي حركة)."""
         filled = min(self.score, self.total)
-        self.stars_label.config(text="★" * filled + "☆" * (self.total - filled))
+        for i, item in enumerate(self.star_items):
+            self.stars_canvas.itemconfig(item, fill=COLOR_STAR if i < filled else "")
+
+    # ------------------------------------------------------------------
+    # الحركة (منفصلة تماماً عن حساب النجوم)
+    # ------------------------------------------------------------------
+    def _schedule(self, ms, func):
+        """after() مع حفظ المعرّف لإلغائه لاحقاً."""
+        def run():
+            if after_id in self.after_ids:
+                self.after_ids.remove(after_id)
+            if self.winfo_exists():
+                func()
+        after_id = self.after(ms, run)
+        self.after_ids.append(after_id)
+        return after_id
+
+    def animate_star(self, index):
+        """تكبير النجمة قليلاً ثم إعادتها لحجمها الطبيعي."""
+        factors = [1.1, 1.25, 1.4, 1.25, 1.1, 1.0]
+
+        def step(n=0):
+            if index >= len(self.star_items):
+                return
+            self.stars_canvas.coords(self.star_items[index],
+                                     *self._star_points(index, factors[n]))
+            if n + 1 < len(factors):
+                self._schedule(40, lambda: step(n + 1))
+
+        step()
+
+    def animate_confetti(self):
+        """نجوم وقصاصات تتساقط في شاشة النتيجة."""
+        canvas = self.confetti_canvas
+        colors = ["#E6A100", "#8E44AD", "#1E8449", "#C0392B", "#1F4E79"]
+        pieces = []
+
+        def spawn():
+            w = max(canvas.winfo_width(), 200)
+            x = random.randint(10, w - 10)
+            item = canvas.create_text(
+                x, -10, text=random.choice(["★", "✦", "●"]),
+                fill=random.choice(colors), font=(FONT, random.randint(14, 26)))
+            pieces.append([item, random.randint(3, 7), random.randint(-2, 2)])
+
+        def tick():
+            if self.result_frame is None or not canvas.winfo_exists():
+                return
+            if len(pieces) < 40 and random.random() < 0.6:
+                spawn()
+            h = max(canvas.winfo_height(), 200)
+            for piece in pieces[:]:
+                canvas.move(piece[0], piece[2], piece[1])
+                if canvas.coords(piece[0])[1] > h + 20:
+                    canvas.delete(piece[0])
+                    pieces.remove(piece)
+            self._schedule(40, tick)
+
+        tick()
 
     # ------------------------------------------------------------------
     # التنقل
@@ -257,6 +342,11 @@ class QuizScreen(tk.Frame):
         self.result_frame = tk.Frame(self, bg=COLOR_CARD, bd=6, relief="ridge")
         self.result_frame.place(relx=0.5, rely=0.5, anchor="center",
                                 relwidth=0.8, relheight=0.88)
+
+        # طبقة الاحتفال المتحرك خلف المحتوى
+        self.confetti_canvas = tk.Canvas(self.result_frame, bg=COLOR_CARD,
+                                         highlightthickness=0)
+        self.confetti_canvas.place(x=0, y=0, relwidth=1, relheight=1)
 
         # صندوق داخلي يتمركز ويأخذ حجم محتواه فقط
         box = tk.Frame(self.result_frame, bg=COLOR_CARD)
@@ -282,6 +372,8 @@ class QuizScreen(tk.Frame):
                   command=self.on_back).pack(side="left", padx=10)
 
         self.celebrate_sound()
+        if self.score == self.total:      # الاحتفال المتحرك عند كل النجوم فقط
+            self.animate_confetti()
 
     @staticmethod
     def _make_celebration_wav():
@@ -352,6 +444,8 @@ class QuizScreen(tk.Frame):
         self.score = 0
         self.question_answered = False
         self.star_awarded = False
+        for i, item in enumerate(self.star_items):   # إرجاع حجم النجوم الطبيعي
+            self.stars_canvas.coords(item, *self._star_points(i, 1.0))
 
         self.back_button.place(x=15, y=15)
         self.card.place(relx=0.5, rely=0.54, anchor="center",
@@ -368,6 +462,12 @@ class QuizScreen(tk.Frame):
             except Exception:
                 pass
         self.after_ids = []
+        # إذا توقفت حركة نجمة في المنتصف نرجعها لحجمها الطبيعي
+        try:
+            for i, item in enumerate(self.star_items):
+                self.stars_canvas.coords(item, *self._star_points(i, 1.0))
+        except tk.TclError:
+            pass
 
     def destroy(self):
         self._cancel_pending()
@@ -402,6 +502,8 @@ if __name__ == "__main__":
             chosen = next((s for s in stories if s.get("id") == arg), stories[0])
 
     def test_back():
+        # كما في المهمة: نزيل الشاشة فعلياً ونبقي النافذة مفتوحة
+        screen.destroy()
         print("تم الضغط على العودة للمكتبة")
 
     screen = QuizScreen(root, chosen, project_dir, test_back)
