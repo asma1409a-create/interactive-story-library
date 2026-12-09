@@ -23,14 +23,37 @@ FONT = "Tahoma"
 
 # الألوان
 COLOR_BG = "#FFF3D6"
-COLOR_CARD = "white"
 COLOR_TITLE = "#1F4E79"
-COLOR_OPTION = "#EAF2FB"
-COLOR_OPTION_HOVER = "#D2E5F7"
 COLOR_GOOD = "#1E8449"
 COLOR_BAD = "#C0392B"
 COLOR_STAR = "#E6A100"
 COLOR_PURPLE = "#8E44AD"
+
+
+# Relative artwork coordinates: question bounds, answer bounds, and star row (x, y, radius).
+QUIZ_LAYOUTS = {
+    "bani_quiz.png": (
+        (.305, .368, .924, .495),
+        ((.354, .523, .891, .614), (.354, .634, .891, .728), (.354, .748, .891, .842)),
+        (.615, .291, .022),
+    ),
+    "noor_quiz.png": (
+        (.272, .362, .900, .490),
+        ((.345, .522, .861, .613), (.345, .633, .861, .728), (.345, .747, .861, .842)),
+        (.586, .290, .021),
+    ),
+    "bandoq_quiz.png": (
+        (.286, .360, .864, .487),
+        ((.354, .519, .815, .612), (.354, .629, .815, .722), (.354, .744, .815, .837)),
+        (.575, .287, .020),
+    ),
+}
+
+DEFAULT_LAYOUT = (
+    (.12, .10, .88, .28),
+    ((.15, .35, .85, .50), (.15, .55, .85, .70), (.15, .75, .85, .90)),
+    (.50, .055, .018),
+)
 
 
 class QuizScreen(tk.Frame):
@@ -50,165 +73,186 @@ class QuizScreen(tk.Frame):
         self.question_answered = False
         self.star_awarded = False
 
-        # عناصر الواجهة التي نحتاج الرجوع لها
-        self.option_buttons = []
         self.result_frame = None
-        self.after_ids = []          # للمرحلة الثانية (إلغاء الحركات)
+        self.after_ids = []
         self.bg_original = None
-        self.bg_photo = None         # مهم: نحتفظ بالمرجع حتى لا تختفي الصورة
-        self._last_bg_size = (0, 0)
+        self.bg_photo = None
+        self._image_bounds = (0, 0, 1, 1)
+        self._answers = []
+        self._answer_regions = []
 
-        self.pack_propagate(False)
-        self._build_background()
-        self._build_layout()
-        self.bind("<Configure>", self._on_resize)
-
-        if self.total == 0:
-            self.question_label.config(text="لا توجد أسئلة لهذه القصة")
-            self.next_button.config(state="disabled")
-        else:
-            self.restart_quiz(first_time=True)
-
-    # ------------------------------------------------------------------
-    # بناء الواجهة
-    # ------------------------------------------------------------------
-    def _build_background(self):
-        self.bg_label = tk.Label(self, bg=COLOR_BG, font=(FONT, 16))
-        self.bg_label.place(x=0, y=0, relwidth=1, relheight=1)
-
-        path = self.story.get("quiz_background", "")
+        path = self.project_dir / self.story.get("quiz_background", "")
+        self._layout = DEFAULT_LAYOUT
         try:
-            self.bg_original = Image.open(self.project_dir / path).convert("RGB")
-        except Exception:
-            self.bg_original = None
-            self.bg_label.config(text="تعذر تحميل خلفية الاختبار", fg=COLOR_BAD)
+            with Image.open(path) as image:
+                self.bg_original = image.convert("RGB")
+            self._layout = QUIZ_LAYOUTS.get(path.name.lower(), DEFAULT_LAYOUT)
+        except (OSError, ValueError):
+            pass
+
+        self._build_layout()
+        if self.total:
+            self.restart_quiz(first_time=True)
+        else:
+            self.canvas.itemconfigure(self.question_item, text="لا توجد أسئلة لهذه القصة")
 
     def _build_layout(self):
-        # زر العودة للمكتبة (أعلى اليسار)
+        self.quiz_view = tk.Frame(self, bg=COLOR_BG)
+        self.quiz_view.pack(fill="both", expand=True)
+        top = tk.Frame(self.quiz_view, bg=COLOR_BG)
+        top.pack(side="top", fill="x", padx=10)
+        bottom = tk.Frame(self.quiz_view, bg=COLOR_BG)
+        bottom.pack(side="bottom", fill="x", padx=10, pady=4)
+
         self.back_button = tk.Button(
-            self, text="المكتبة", font=(FONT, 12, "bold"),
+            top, text="المكتبة", font=(FONT, 12, "bold"),
             bg=COLOR_PURPLE, fg="white", bd=0, padx=14, pady=4,
-            command=self.on_back,
+            command=self._back_to_library,
         )
-        self.back_button.place(x=15, y=15)
-
-        # بطاقة الاختبار: تأخذ نسبة من حجم النافذة فلا تتقص
-        self.card = tk.Frame(self, bg=COLOR_CARD, bd=5, relief="ridge")
-        self.card.place(relx=0.5, rely=0.54, anchor="center",
-                        relwidth=0.86, relheight=0.86)
-
-        # الشريط السفلي يُحجز أولاً حتى لا يُقص زر التالي أبداً
-        self.bottom_bar = tk.Frame(self.card, bg=COLOR_CARD)
-        self.bottom_bar.pack(side="bottom", fill="x")
-
-        # الصف العلوي: عداد الأسئلة + النجوم
-        top = tk.Frame(self.card, bg=COLOR_CARD)
-        top.pack(fill="x", pady=(6, 0), padx=20)
-        self.counter_label = tk.Label(top, font=(FONT, 15, "bold"),
-                                      bg=COLOR_CARD, fg=COLOR_TITLE)
+        self.back_button.pack(side="left")
+        self.counter_label = tk.Label(top, font=(FONT, 12, "bold"),
+                                      bg=COLOR_BG, fg=COLOR_TITLE)
         self.counter_label.pack(side="right")
-        # النجوم تُرسم على Canvas حتى نقدر نحركها
-        self.star_size = 20
-        self.stars_canvas = tk.Canvas(
-            top, width=self.total * 46 + 4, height=46,
-            bg=COLOR_CARD, highlightthickness=0)
-        self.stars_canvas.pack(side="left")
-        self.star_items = []
-        for i in range(self.total):
-            item = self.stars_canvas.create_polygon(
-                self._star_points(i, 1.0), outline=COLOR_STAR, width=2,
-                fill="", joinstyle="round")
-            self.star_items.append(item)
 
-        # نص السؤال
-        self.question_label = tk.Label(
-            self.card, font=(FONT, 18, "bold"), bg=COLOR_CARD,
-            fg=COLOR_TITLE, wraplength=600, justify="center",
-        )
-        self.question_label.pack(fill="x", padx=20, pady=(6, 4))
+        # Keep the artwork viewport the same height after moving the stars onto it.
+        tk.Frame(top, width=max(1, self.total * 42), height=42, bg=COLOR_BG).pack()
 
-        # الخيارات
-        self.options_frame = tk.Frame(self.card, bg=COLOR_CARD)
-        self.options_frame.pack(fill="x", padx=60)
-
-        # رسالة التشجيع / المحاولة
-        self.message_label = tk.Label(self.card, font=(FONT, 14, "bold"),
-                                      bg=COLOR_CARD, wraplength=600)
-        self.message_label.pack(pady=2)
-
-        # زر السؤال التالي
+        self.message_label = tk.Label(bottom, font=(FONT, 12, "bold"), bg=COLOR_BG)
+        self.message_label.pack(side="right")
         self.next_button = tk.Button(
-            self.bottom_bar, text="السؤال التالي", font=(FONT, 14, "bold"),
-            bg=COLOR_GOOD, fg="white", disabledforeground="#EEEEEE",
-            bd=0, padx=24, pady=4, command=self.next_question,
+            bottom, text="السؤال التالي", font=(FONT, 12, "bold"),
+            bg="#AAB7B8", fg="white", bd=0, padx=12, pady=4,
+            state="disabled", command=self.next_question,
         )
-        self.next_button.pack(pady=(0, 8))
+
+        bottom.config(height=self.next_button.winfo_reqheight())
+        bottom.pack_propagate(False)
+
+        self.canvas = tk.Canvas(self.quiz_view, bg=COLOR_BG, highlightthickness=0)
+        self.canvas.pack(fill="both", expand=True)
+        self.background_item = self.canvas.create_image(0, 0, anchor="nw")
+        self.question_item = self.canvas.create_text(
+            0, 0, fill=COLOR_TITLE, justify="center",
+        )
+        self._star_factors = [1.0] * self.total
+        self.star_items = [
+            self.canvas.create_polygon(
+                self._star_points(i, 1.0), outline=COLOR_STAR, width=2,
+                fill="", joinstyle="round",
+            )
+            for i in range(self.total)
+        ]
+        if self.bg_original is None:
+            self.message_label.config(text="تعذر تحميل خلفية الاختبار", fg=COLOR_BAD)
+        self.canvas.bind("<Configure>", self._on_resize)
+        self.canvas.bind("<Button-1>", self._on_answer_click)
+        self.canvas.bind("<Motion>", self._update_answer_cursor)
+        self.canvas.bind("<Leave>", lambda event: self.canvas.config(cursor=""))
 
     def _on_resize(self, event):
-        if event.widget is not self:
-            return
-        w, h = event.width, event.height
-        # تحديث التفاف النصوص حسب عرض الشاشة
-        wrap = max(200, int(w * 0.82) - 120)
-        self.question_label.config(wraplength=wrap)
-        self.message_label.config(wraplength=wrap)
-        for btn in self.option_buttons:
-            btn.config(wraplength=wrap - 40)
+        width, height = event.width, event.height
+        if self.bg_original is not None:
+            image = ImageOps.contain(
+                self.bg_original, (max(2, width), max(2, height)),
+                Image.Resampling.LANCZOS,
+            )
+            self.bg_photo = ImageTk.PhotoImage(image, master=self.canvas)
+            self.canvas.itemconfigure(self.background_item, image=self.bg_photo)
+            image_width, image_height = image.size
+        else:
+            image_width, image_height = width, height
+        left = (width - image_width) // 2
+        top = (height - image_height) // 2
+        self._image_bounds = left, top, image_width, image_height
+        self.canvas.coords(self.background_item, left, top)
+        self._position_content()
+        outline_width = min(2, max(1, min(image_width, image_height) // 130))
+        for index, (item, factor) in enumerate(zip(self.star_items, self._star_factors)):
+            self.canvas.itemconfigure(item, width=outline_width)
+            self._set_star_factor(index, factor)
 
-        # تحديث الخلفية مع الحفاظ على النسبة
-        if self.bg_original is None or w < 50 or h < 50:
-            return
-        if (w, h) == self._last_bg_size:
-            return
-        self._last_bg_size = (w, h)
-        img = ImageOps.contain(self.bg_original, (w, h))
-        self.bg_photo = ImageTk.PhotoImage(img)
-        self.bg_label.config(image=self.bg_photo)
+    def _canvas_bounds(self, bounds):
+        x1, y1, x2, y2 = bounds
+        left, top, width, height = self._image_bounds
+        return left + x1 * width, top + y1 * height, left + x2 * width, top + y2 * height
 
-    # ------------------------------------------------------------------
-    # عرض السؤال والخيارات
-    # ------------------------------------------------------------------
+    def _fit_text(self, item, bounds, max_size):
+        x1, y1, x2, y2 = bounds
+        width, height = x2 - x1, y2 - y1
+        self.canvas.coords(item, (x1 + x2) / 2, (y1 + y2) / 2)
+        wrap = max(1, int(width - min(width * .18, height * .66)))
+        self.canvas.itemconfigure(item, width=wrap)
+        size = max(1, min(max_size, int(height * .65)))
+        while size:
+            self.canvas.itemconfigure(item, state="normal", font=(FONT, -size, "bold"))
+            box = self.canvas.bbox(item)
+            if box is None or (box[2] - box[0] <= width and box[3] - box[1] <= height):
+                return
+            size -= 1
+        self.canvas.itemconfigure(item, state="hidden")
+
+    def _position_content(self):
+        question_bounds, answer_bounds, _ = self._layout
+        self._fit_text(self.question_item, self._canvas_bounds(question_bounds), 30)
+        if self._answers and len(self._answers) != len(answer_bounds):
+            left, top, right, _ = answer_bounds[0]
+            bottom = answer_bounds[-1][3]
+            row_height = (bottom - top) / len(self._answers)
+            answer_bounds = [
+                (left, top + i * row_height, right, top + (i + .90) * row_height)
+                for i in range(len(self._answers))
+            ]
+        self._answer_regions = []
+        for (option, item), bounds in zip(self._answers, answer_bounds):
+            region = self._canvas_bounds(bounds)
+            self._fit_text(item, region, 24)
+            self._answer_regions.append((option, region))
+
+    def _answer_at(self, x, y):
+        if not self.question_answered:
+            for option, (x1, y1, x2, y2) in self._answer_regions:
+                if x1 <= x <= x2 and y1 <= y <= y2:
+                    return option
+        return None
+
+    def _on_answer_click(self, event):
+        option = self._answer_at(event.x, event.y)
+        if option is not None:
+            self.check_answer(option)
+            self._update_answer_cursor(event)
+
+    def _update_answer_cursor(self, event):
+        cursor = "hand2" if self._answer_at(event.x, event.y) is not None else ""
+        self.canvas.config(cursor=cursor)
+
     def show_question(self):
         question = self.questions[self.current_question_index]
         self.question_answered = False
         self.star_awarded = False
+        self.canvas.config(cursor="")
 
         self.counter_label.config(
             text=f"السؤال {self.current_question_index + 1} من {self.total}")
-        self.question_label.config(text=question["question"])
+        self.canvas.itemconfigure(self.question_item, text=question["question"])
         self.message_label.config(text="")
+        self.canvas.delete("answer")
+        self._answers = [
+            (option, self.canvas.create_text(
+                0, 0, text=option, fill=COLOR_TITLE, justify="center", tags=("answer",),
+            ))
+            for option in question["options"]
+        ]
+        self._position_content()
 
-        # حذف أزرار السؤال السابق
-        for btn in self.option_buttons:
-            btn.destroy()
-        self.option_buttons = []
-
-        # حلقة for لإنشاء الخيارات
-        for option in question["options"]:
-            btn = tk.Button(
-                self.options_frame, text=option, font=(FONT, 15, "bold"),
-                bg=COLOR_OPTION, fg=COLOR_TITLE, activebackground=COLOR_OPTION_HOVER,
-                disabledforeground="#777777", bd=0, wraplength=560,
-                # option=option يحل مشكلة التقاط آخر متغير في lambda
-                command=lambda option=option: self.check_answer(option),
-            )
-            btn.pack(fill="x", pady=3, ipady=3)
-            self.option_buttons.append(btn)
-
-        # زر التالي: معطل في بداية كل سؤال، ويختفي في السؤال الأخير
         self.next_button.config(state="disabled", bg="#AAB7B8")
         if self.current_question_index == self.total - 1:
             self.next_button.pack_forget()
         else:
-            self.next_button.pack(pady=(0, 8))
-
+            self.next_button.pack(side="left")
         self.update_stars()
 
-    # ------------------------------------------------------------------
-    # التحقق من الإجابة
-    # ------------------------------------------------------------------
     def check_answer(self, selected):
-        if self.question_answered:      # يمنع احتساب النجمة مرتين
+        if not self.total or self.question_answered:      # يمنع احتساب النجمة مرتين
             return
 
         question = self.questions[self.current_question_index]
@@ -227,10 +271,9 @@ class QuizScreen(tk.Frame):
             newly_awarded = True
 
         self.message_label.config(text="أحسنت! إجابة صحيحة 🌟", fg=COLOR_GOOD)
-        for btn in self.option_buttons:
-            btn.config(state="disabled")
-            if btn.cget("text") == selected:
-                btn.config(bg="#D5F5E3", fg=COLOR_GOOD)
+        for option, item in self._answers:
+            if option == selected:
+                self.canvas.itemconfigure(item, fill=COLOR_GOOD)
         self.update_stars()
         if newly_awarded:
             self.animate_star(self.score - 1)   # الحركة بعد الحساب وليست جزءاً منه
@@ -246,9 +289,13 @@ class QuizScreen(tk.Frame):
     # ------------------------------------------------------------------
     def _star_points(self, index, factor):
         """نقاط نجمة خماسية مركزها حسب رقمها، وحجمها × factor."""
-        cx = 24 + index * 46
-        cy = 24
-        outer = self.star_size * factor
+        row_x, row_y, radius = self._layout[2]
+        left, top, width, height = self._image_bounds
+        base_radius = min(width, height) * min(radius, .13 / max(1, self.total))
+        offset = (index - (self.total - 1) / 2) * base_radius * 4.9
+        cx = left + row_x * width + offset
+        cy = top + row_y * height
+        outer = base_radius * 2 * factor
         inner = outer * 0.45
         points = []
         for k in range(10):
@@ -257,11 +304,15 @@ class QuizScreen(tk.Frame):
             points += [cx + radius * math.cos(angle), cy + radius * math.sin(angle)]
         return points
 
+    def _set_star_factor(self, index, factor):
+        self._star_factors[index] = factor
+        self.canvas.coords(self.star_items[index], *self._star_points(index, factor))
+
     def update_stars(self):
         """تحديث الألوان فقط حسب النتيجة (بدون أي حركة)."""
         filled = min(self.score, self.total)
         for i, item in enumerate(self.star_items):
-            self.stars_canvas.itemconfig(item, fill=COLOR_STAR if i < filled else "")
+            self.canvas.itemconfig(item, fill=COLOR_STAR if i < filled else "")
 
     # ------------------------------------------------------------------
     # الحركة (منفصلة تماماً عن حساب النجوم)
@@ -284,8 +335,7 @@ class QuizScreen(tk.Frame):
         def step(n=0):
             if index >= len(self.star_items):
                 return
-            self.stars_canvas.coords(self.star_items[index],
-                                     *self._star_points(index, factors[n]))
+            self._set_star_factor(index, factors[n])
             if n + 1 < len(factors):
                 self._schedule(40, lambda: step(n + 1))
 
@@ -325,7 +375,7 @@ class QuizScreen(tk.Frame):
     # ------------------------------------------------------------------
     def next_question(self):
         # لا ننتقل إلا بعد الحل الصحيح
-        if not self.question_answered:
+        if not self.question_answered or self.current_question_index >= self.total - 1:
             return
         self._cancel_pending()
         self.current_question_index += 1
@@ -335,21 +385,17 @@ class QuizScreen(tk.Frame):
     # النتيجة والاحتفال الثابت
     # ------------------------------------------------------------------
     def show_result(self):
-        self.card.place_forget()
-        self.back_button.place_forget()
+        self.quiz_view.pack_forget()
 
-        # حجم نسبي (وليس ثابت) حتى لا يُقص المحتوى
-        self.result_frame = tk.Frame(self, bg=COLOR_CARD, bd=6, relief="ridge")
-        self.result_frame.place(relx=0.5, rely=0.5, anchor="center",
-                                relwidth=0.8, relheight=0.88)
-
+        self.result_frame = tk.Frame(self, bg=COLOR_BG)
+        self.result_frame.pack(fill="both", expand=True)
         # طبقة الاحتفال المتحرك خلف المحتوى
-        self.confetti_canvas = tk.Canvas(self.result_frame, bg=COLOR_CARD,
+        self.confetti_canvas = tk.Canvas(self.result_frame, bg=COLOR_BG,
                                          highlightthickness=0)
         self.confetti_canvas.place(x=0, y=0, relwidth=1, relheight=1)
 
         # صندوق داخلي يتمركز ويأخذ حجم محتواه فقط
-        box = tk.Frame(self.result_frame, bg=COLOR_CARD)
+        box = tk.Frame(self.result_frame, bg=COLOR_BG)
         box.place(relx=0.5, rely=0.5, anchor="center")
 
         lines = [
@@ -360,16 +406,16 @@ class QuizScreen(tk.Frame):
         ]
         for text, size, color in lines:
             tk.Label(box, text=text, font=(FONT, size, "bold"),
-                     fg=color, bg=COLOR_CARD).pack(pady=6)
+                     fg=color, bg=COLOR_BG).pack(pady=6)
 
-        buttons = tk.Frame(box, bg=COLOR_CARD)
+        buttons = tk.Frame(box, bg=COLOR_BG)
         buttons.pack(pady=(14, 0))
         tk.Button(buttons, text="إعادة الاختبار", font=(FONT, 15, "bold"),
                   bg=COLOR_GOOD, fg="white", bd=0, padx=20, pady=6,
                   command=self.restart_quiz).pack(side="left", padx=10)
         tk.Button(buttons, text="العودة للمكتبة", font=(FONT, 15, "bold"),
                   bg=COLOR_PURPLE, fg="white", bd=0, padx=20, pady=6,
-                  command=self.on_back).pack(side="left", padx=10)
+                  command=self._back_to_library).pack(side="left", padx=10)
 
         self.celebrate_sound()
         if self.score == self.total:      # الاحتفال المتحرك عند كل النجوم فقط
@@ -444,12 +490,8 @@ class QuizScreen(tk.Frame):
         self.score = 0
         self.question_answered = False
         self.star_awarded = False
-        for i, item in enumerate(self.star_items):   # إرجاع حجم النجوم الطبيعي
-            self.stars_canvas.coords(item, *self._star_points(i, 1.0))
 
-        self.back_button.place(x=15, y=15)
-        self.card.place(relx=0.5, rely=0.54, anchor="center",
-                        relwidth=0.86, relheight=0.86)
+        self.quiz_view.pack(fill="both", expand=True)
         self.show_question()
 
     # ------------------------------------------------------------------
@@ -464,10 +506,14 @@ class QuizScreen(tk.Frame):
         self.after_ids = []
         # إذا توقفت حركة نجمة في المنتصف نرجعها لحجمها الطبيعي
         try:
-            for i, item in enumerate(self.star_items):
-                self.stars_canvas.coords(item, *self._star_points(i, 1.0))
+            for index in range(len(self.star_items)):
+                self._set_star_factor(index, 1.0)
         except tk.TclError:
             pass
+
+    def _back_to_library(self):
+        self._cancel_pending()
+        self.on_back()
 
     def destroy(self):
         self._cancel_pending()
