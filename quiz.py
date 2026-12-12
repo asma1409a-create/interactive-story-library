@@ -19,7 +19,7 @@ except ImportError:
     winsound = None
 
 # استخدمي نفس الخط المتفق عليه في الفريق (غيّريه هنا إذا كان لديكم خط آخر)
-FONT = "Tahoma"
+FONT = "Dubai"
 
 # الألوان
 COLOR_BG = "#FFF3D6"

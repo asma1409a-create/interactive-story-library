@@ -9,7 +9,7 @@ from pathlib import Path
 from PIL import Image, ImageOps, ImageTk
 
 # استخدمي نفس الخط المتفق عليه في الفريق (غيّريه هنا إذا كان لديكم خط آخر)
-FONT = "Tahoma"
+FONT = "Dubai"
 
 # الألوان
 COLOR_BG = "#FFF3D6"
@@ -47,7 +47,7 @@ class ReaderScreen(tk.Frame):
         self.id_after = None
 
         self._build_layout()
-        self.panel_original = self._open_image(story.get("panel_text", ""))
+        self.panel_original = self._open_image(story.get("text_panel", ""))
 
         # نعيد الرسم كلما أخذت منطقة الصورة أو منطقة النص حجمها الفعلي
         self._last_sizes = {}
@@ -113,12 +113,14 @@ class ReaderScreen(tk.Frame):
         body = tk.Frame(self, bg=COLOR_BG)
         body.pack(side="top", fill="both", expand=True)
 
-        self.image_label = tk.Label(body, bg=COLOR_BG, font=(FONT, 14), fg=COLOR_BAD_TEXT)
-        self.image_label.place(relx=0.03, rely=0.0, relwidth=0.94, relheight=0.60)
-
-        self.text_canvas = tk.Canvas(body, bg=COLOR_BG, highlightthickness=0)
-        self.text_canvas.place(relx=0.03, rely=0.61, relwidth=0.94, relheight=0.39)
-
+        self.text_canvas = tk.Canvas(
+            body, bg=COLOR_BG, highlightthickness=0
+        )
+        self.text_canvas.place(
+            relx=0.01, rely=0.0,
+            relwidth=0.98, relheight=1.0
+        )
+        self.image_label = self.text_canvas
     # ------------------------------------------------------------------
     # أدوات مساعدة
     # ------------------------------------------------------------------
@@ -148,60 +150,90 @@ class ReaderScreen(tk.Frame):
         self._draw_page_text()
         self.navigation_update()
 
+    
     def _draw_page_image(self):
-        width = self.image_label.winfo_width()
-        height = self.image_label.winfo_height()
-        if width < 20 or height < 20:
-            return  # الشاشة لم تظهر بعد، سيُعاد الرسم عند تغيّر الحجم
-
-        if self.page_original is None:
-            # بديل واضح بدل إغلاق التطبيق
-            self.photo_page_current = None
-            self.image_label.config(image="", text="تعذر عرض صورة هذه الصفحة")
-            return
-
-        fitted = ImageOps.contain(self.page_original, (width, height), Image.LANCZOS)
-        self.photo_page_current = ImageTk.PhotoImage(fitted)
-        self.image_label.config(image=self.photo_page_current, text="")
-
-    def _draw_page_text(self):
         canvas = self.text_canvas
         width = canvas.winfo_width()
         height = canvas.winfo_height()
+
         if width < 20 or height < 20:
             return
 
         canvas.delete("all")
 
-        # لوحة النص الأصلية (بدون تشويه)
+        if self.page_original is None:
+            canvas.create_text(
+                width // 2, height // 2,
+                text="تعذر عرض صورة هذه الصفحة",
+                fill=COLOR_BAD_TEXT,
+                font=(FONT, 16)
+            )
+            return
+
+        fitted = ImageOps.fit(
+            self.page_original,
+            (width, height),
+            Image.LANCZOS
+        ).convert("RGBA")
+
         if self.panel_original is not None:
-            fitted = ImageOps.contain(self.panel_original, (width, height), Image.LANCZOS)
-            self.photo_panel = ImageTk.PhotoImage(fitted)
-            canvas.create_image(width // 2, height // 2, image=self.photo_panel)
-            panel_w, panel_h = fitted.size
+            panel = ImageOps.contain(
+                self.panel_original,
+                (int(width * 0.32), int(height * 0.26)),
+                Image.LANCZOS
+            )
+
+            panel_w, panel_h = panel.size
+
+            x = width - panel_w - 20
+            y = height - panel_h - 20
+
+            fitted.alpha_composite(panel, (x, y))
+
         else:
-            self.photo_panel = None
-            panel_w, panel_h = width, height
-            canvas.create_rectangle(2, 2, width - 2, height - 2,
-                                    fill=COLOR_PANEL_FALLBACK, outline="#D9C9A3")
+            panel_w = int(width * 0.40)
+            panel_h = int(height * 0.25)
+            x = width - panel_w - 20
+            y = height - panel_h - 20
 
-        text = self._current_page().get("text", "")
-        # نترك هامشاً داخل اللوحة حتى لا يخرج النص عن حدودها
-        text_width = int(panel_w * 0.72)
-        max_height = int(panel_h * 0.62)
+        self.photo_page_current = ImageTk.PhotoImage(fitted)
 
-        # نصغّر الخط تدريجياً حتى يناسب أطول نص داخل اللوحة
-        size = 22
-        item = canvas.create_text(
-            width // 2, height // 2, text=text, width=text_width,
-            font=(FONT, size, "bold"), fill=COLOR_TEXT, justify="center",
+        canvas.create_image(
+            0, 0,
+            image=self.photo_page_current,
+            anchor="nw"
         )
-        while size > 11:
+
+        if self.panel_original is None:
+            canvas.create_rectangle(
+                x, y, x + panel_w, y + panel_h,
+                fill=COLOR_PANEL_FALLBACK,
+                outline=""
+            )
+
+        size = 24
+        item = canvas.create_text(
+            x + panel_w // 2,
+            y + panel_h // 2,
+            text="\u200F" + self._current_page().get("text", "") + "\u200F",
+            width=int(panel_w * 0.64),
+            font=(FONT, size, "bold"),
+            fill=COLOR_TEXT,
+            justify="center"
+        )
+
+        while size > 10:
             box = canvas.bbox(item)
-            if box is None or (box[3] - box[1]) <= max_height:
+            if box is None or (box[3] - box[1]) <= panel_h * 0.60:
                 break
             size -= 1
-            canvas.itemconfig(item, font=(FONT, size, "bold"))
+            canvas.itemconfig(
+                item, font=(FONT, size, "bold")
+            )
+
+    def _draw_page_text(self):
+        pass
+
 
     def _on_area_resize(self, event):
         # نعيد الرسم فقط إذا تغيّر الحجم فعلاً (حتى لا نكرر الرسم بلا داعي)
@@ -219,15 +251,108 @@ class ReaderScreen(tk.Frame):
     # ------------------------------------------------------------------
     # التنقل
     # ------------------------------------------------------------------
+    
     def page_next(self):
         if self.index_page_current < len(self.pages) - 1:
-            self.index_page_current += 1
-            self.page_show()
+            self.animate_page(1)
 
     def page_previous(self):
         if self.index_page_current > 0:
-            self.index_page_current -= 1
-            self.page_show()
+            self.animate_page(-1)
+
+   
+    def animate_page(self, direction):
+        if self.id_after is not None:
+            return
+
+        canvas = self.text_canvas
+        width = canvas.winfo_width()
+        height = canvas.winfo_height()
+
+        old_image = ImageTk.getimage(
+            self.photo_page_current
+        ).convert("RGBA")
+
+        self.index_page_current += direction
+        self.page_show()
+
+        tiles = []
+        tile_size = 80
+
+        for y in range(0, height, tile_size):
+            for x in range(0, width, tile_size):
+                tile = old_image.crop((
+                    x, y,
+                    min(x + tile_size, width),
+                    min(y + tile_size, height)
+                ))
+
+                photo = ImageTk.PhotoImage(tile)
+                item = canvas.create_image(
+                    x + tile.width / 2,
+                    y + tile.height / 2,
+                    image=photo
+                )
+
+                tiles.append({
+                    "image": tile,
+                    "photo": photo,
+                    "item": item,
+                    "x": x + tile.width / 2,
+                    "y": y + tile.height / 2
+                })
+
+        frames = 15
+
+        def step(n=0):
+            progress = n / frames
+
+            for tile in tiles:
+                delay = (
+                    1 - tile["x"] / width
+                    if direction == 1
+                    else tile["x"] / width
+                ) * 0.25
+
+                p = max(0, min(
+                    1, (progress - delay) / 0.75
+                ))
+
+                scale = 1 - p
+
+                if scale <= 0.05:
+                    canvas.delete(tile["item"])
+                    continue
+
+                image = tile["image"].resize((
+                    max(1, int(tile["image"].width * scale)),
+                    max(1, int(tile["image"].height * scale))
+                ), Image.LANCZOS)
+
+                tile["photo"] = ImageTk.PhotoImage(image)
+
+                canvas.itemconfig(
+                    tile["item"], image=tile["photo"]
+                )
+
+                canvas.coords(
+                    tile["item"],
+                    tile["x"] + direction * p * 60,
+                    tile["y"]
+                )
+
+            if n < frames:
+                self.id_after = self.after(
+                    40, lambda: step(n + 1)
+                )
+            else:
+                self.id_after = None
+                self.page_show()
+
+        step()
+
+      
+
 
     def navigation_update(self):
         """تحديث رقم الصفحة، وتفعيل/تعطيل الأزرار، وإظهار زر الاختبار."""

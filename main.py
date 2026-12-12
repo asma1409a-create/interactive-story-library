@@ -53,8 +53,7 @@ class StoryLibraryApp:
         self._show_screen(
             reader_screen, story, self.project_dir,
             on_back=self.show_library,
-            on_finish=lambda: self.show_quiz(story),
-        )
+            on_start_quiz=self.show_quiz,        )
 
     def show_quiz(self, story):
         self._show_screen(QuizScreen, story, self.project_dir, self.show_library)

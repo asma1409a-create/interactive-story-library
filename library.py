@@ -25,7 +25,7 @@ class LibraryScreen(tk.Frame):
 
      self.title_label =tk.Label(self,
                                  text="مكتبة القصص المصورة للأطفال",
-                                 font=("Arial", 26, "bold"),
+                                 font=("Dubai", 26, "bold"),
                                  bg="#FFF5E6",
                                  fg="#5D4037")
      self.title_label.pack(pady=25)
@@ -44,7 +44,7 @@ class LibraryScreen(tk.Frame):
          cover_path =self.project_dir / story["cover"]
 
          image =Image.open(cover_path)
-         image =image.resize((200,260))
+         image = image.resize((230, 260), Image.LANCZOS)
 
          photo =ImageTk.PhotoImage(image)
          self.images.append(photo)
